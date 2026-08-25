@@ -1,5 +1,5 @@
 /*!
- * Copyright 2025 Oqaasileriffik <oqaasileriffik@oqaasileriffik.gl> at https://oqaasileriffik.gl/
+ * Copyright 2022-2026 Oqaasileriffik <oqaasileriffik@oqaasileriffik.gl> at https://oqaasileriffik.gl/
  *
  * This project is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -149,9 +149,10 @@
 		if (!g_tts.audio.length || g_tts.a >= g_tts.audio.length) {
 			return;
 		}
+		let a = g_tts.audio[g_tts.a];
 		let w = 0;
-		for (let i=0 ; i<g_tts.audio[g_tts.a].ts.length ; ++i) {
-			if (g_tts.audio[g_tts.a].ts[i][0] >= g_tts.audio[g_tts.a].p.currentTime) {
+		for (let i=0 ; i<a.ts.length ; ++i) {
+			if (a.ts[i][0] >= a.p.currentTime) {
 				break;
 			}
 			w = i;
@@ -160,10 +161,14 @@
 		for (let i=0 ; i<ns.length ; ++i) {
 			ns[i].classList.remove('martha-current');
 		}
-		document.getElementById('martha-'+g_tts.a+'-'+w).classList.add('martha-current');
+		let e = document.getElementById('martha-'+a.i+'-'+w);
+		if (!e) {
+			return;
+		}
+		e.classList.add('martha-current');
 
 		// Update playback controls
-		let du = g_tts.audio[g_tts.a].td + g_tts.audio[g_tts.a].p.currentTime;
+		let du = a.td + a.p.currentTime;
 		document.getElementById('martha-ctime').textContent = formatTime(du);
 		document.getElementById('martha-seeker').value = du;
 	}
@@ -171,6 +176,10 @@
 	// Handles a new chunk loaded, and queues the next load
 	function loadedRemote() {
 		let rv = JSON.parse(this.responseText);
+		if (rv.du == 0) {
+			++g_tts.i;
+			return loadRemote();
+		}
 		let p = new Audio('https://oqaasileriffik.gl/martha/data/'+rv.fn.substr(0, 2)+'/'+rv.fn.substr(2, 2)+'/'+rv.fn);
 		p.playbackRate = rate;
 		p.addEventListener('ended', playNext);
@@ -178,6 +187,7 @@
 
 		g_tts.audio.push({
 			p: p,
+			i: g_tts.i,
 			td: g_tts.du,
 			du: rv.du,
 			ts: rv.ts,
