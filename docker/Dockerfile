@@ -1,9 +1,4 @@
-FROM amd64/debian:bullseye
-
-LABEL vendor="Oqaasileriffik" \
-	maintainer="Tino Didriksen <tino@oqaasileriffik.gl>" \
-	gl.oqaasileriffik.product="Martha TTS Web Service" \
-	gl.oqaasileriffik.codename="martha-web"
+FROM amd64/debian:bookworm-slim AS base
 
 ENV LANG=C.UTF-8 \
 	LC_ALL=C.UTF-8 \
@@ -74,6 +69,19 @@ RUN mkdir -p /cache && \
 
 COPY index.php /martha/
 COPY run.sh /martha/
+
+FROM amd64/debian:bookworm-slim
+COPY --from=base / /
+
+LABEL vendor="Oqaasileriffik" \
+	maintainer="Tino Didriksen <tino@oqaasileriffik.gl>" \
+	gl.oqaasileriffik.product="Martha TTS Web Service" \
+	gl.oqaasileriffik.codename="martha-web"
+
+ENV LANG=C.UTF-8 \
+	LC_ALL=C.UTF-8 \
+	DEBIAN_FRONTEND=noninteractive \
+	DEBCONF_NONINTERACTIVE_SEEN=true
 
 USER martha
 

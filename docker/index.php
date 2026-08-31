@@ -34,10 +34,59 @@ if (!file_exists("$basename.dur")) {
 	if (!file_exists($folder)) {
 		shell_exec("mkdir -p $folder");
 	}
+
+	// Replace abbreviations that crash the TTS
+	// If the input already contains a workaround form, protect that
+	$replaced = [];
+	if (preg_match('~\b(?:kr\. |kr-[ilmnpqtu]|mill\. |mio\. )~i', $text)) {
+		$ts = explode(' ', $text);
+		foreach ($ts as $k => $v) {
+			// Handle kr. and kr-[ilmnpqtu]
+			if (preg_match('~^k-r(?:\.$|-[ilmnpqtu])~i', $v)) {
+				$replaced[] = $v;
+			}
+			else if (preg_match('~^kr(?:\.$|-[ilmnpqtu])~i', $v)) {
+				// Workaround: Add - after k
+				$ts[$k] = substr($v, 0, 1) . '-' . substr($v, 1);
+				$replaced[] = $v;
+			}
+
+			// Handle mill. and mio.
+			if (preg_match('~^millioni$~i', $v)) {
+				$replaced[] = $v;
+			}
+			else if (preg_match('~^(?:mill|mio)\.$~i', $v)) {
+				// Workaround: Use millioni instead
+				$ts[$k] = 'millioni';
+				$replaced[] = $v;
+			}
+		}
+		$text = implode(' ', $ts);
+	}
+
 	$scm = '(set! utt1 (Utterance Text "'.addcslashes($text, '\\"').'")) (utt.synth utt1) (utt.save.wave utt1 "'.$basename.'.wav") (utt.save.start_times utt1 "'.$basename.'.time")';
 	$cmd = 'echo '.escapeshellarg($scm)." | /usr/bin/timeout -k 15 10 ./festival_client --port 12345 >/dev/null 2>&1";
 	shell_exec($cmd);
 	shell_exec("soxi -D '$basename.wav' > '$basename.dur'");
+
+	if (!empty($replaced)) {
+		$ts = explode("\n", trim(file_get_contents("$basename.time")));
+		foreach ($ts as $k => $t) {
+			if (strpos($t, '0.0000 ') === 0) {
+				unset($ts[$k]);
+				continue;
+			}
+			if (!preg_match('~^([\d.]+) (.+)$~', $t, $m)) {
+				unset($ts[$k]);
+				continue;
+			}
+			if (preg_match('~^(?:k-r(?:\.?$|-[ilmnpqtu]))|(?:millioni$)~i', $m[2])) {
+				$m[2] = array_shift($replaced);
+				$ts[$k] = $m[1].' '.$m[2];
+			}
+		}
+		file_put_contents("$basename.time", implode("\n", $ts));
+	}
 }
 
 $mime = 'audio/wav';
@@ -53,28 +102,32 @@ if ($format === 'mp3') {
 }
 
 if ($return_type === 'json') {
-	$json = [
-		'fn' => $rv,
-		'du' => floatval(trim(file_get_contents("$basename.dur"))),
-		'sz' => filesize("$folder/$rv"),
-		'ts' => [],
-		];
-	$ts = explode("\n", trim(file_get_contents("$basename.time")));
-	foreach ($ts as $t) {
-		if (strpos($t, '0.0000 ') === 0) {
-			continue;
+	$fn = "$folder/$hash-$format-$quality.json";
+	if (!file_exists($fn)) {
+		$json = [
+			'fn' => $rv,
+			'du' => floatval(trim(file_get_contents("$basename.dur"))),
+			'sz' => filesize("$folder/$rv"),
+			'ts' => [],
+			];
+		$ts = explode("\n", trim(file_get_contents("$basename.time")));
+		foreach ($ts as $t) {
+			if (strpos($t, '0.0000 ') === 0) {
+				continue;
+			}
+			if (!preg_match('~^([\d.]+) (.+)$~', $t, $m)) {
+				continue;
+			}
+			$json['ts'][] = [floatval($m[1]), $m[2]];
 		}
-		if (!preg_match('~^([\d.]+) (.+)$~', $t, $m)) {
-			continue;
-		}
-		$json['ts'][] = [floatval($m[1]), $m[2]];
+
+		$json = json_encode($json, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);
+		file_put_contents($fn, $json);
 	}
 
-	$json = json_encode($json, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);
-
 	header('Content-Type: application/json; charset=UTF-8');
-	header('Content-Length: '.strlen($json));
-	echo $json;
+	header('Content-Length: '.filesize($fn));
+	readfile($fn);
 }
 else if ($return_type) {
 	header('Content-Type: text/plain; charset=UTF-8');
