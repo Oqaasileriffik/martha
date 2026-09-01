@@ -38,26 +38,36 @@ if (!file_exists("$basename.dur")) {
 	// Replace abbreviations that crash the TTS
 	// If the input already contains a workaround form, protect that
 	$replaced = [];
-	if (preg_match('~\b(?:kr\. |kr-[ilmnpqtu]|mill\. |mio\. )~i', $text)) {
+	if (preg_match('~\b(?:kr |kr\.+ |kr-[ilmnpqtu]|mill\.+ |mio\.+ | mia\.+ )~i', $text)) {
 		$ts = explode(' ', $text);
 		foreach ($ts as $k => $v) {
 			// Handle kr. and kr-[ilmnpqtu]
-			if (preg_match('~^k-r(?:\.$|-[ilmnpqtu])~i', $v)) {
+			if (preg_match('~^k-r(?:$|\.+$|-[ilmnpqtu])~i', $v)) {
 				$replaced[] = $v;
 			}
-			else if (preg_match('~^kr(?:\.$|-[ilmnpqtu])~i', $v)) {
+			else if (preg_match('~^kr(?:$|\.+$|-[ilmnpqtu])~i', $v)) {
 				// Workaround: Add - after k
 				$ts[$k] = substr($v, 0, 1) . '-' . substr($v, 1);
 				$replaced[] = $v;
 			}
 
 			// Handle mill. and mio.
-			if (preg_match('~^millioni$~i', $v)) {
+			if (preg_match('~^millionit$~i', $v)) {
 				$replaced[] = $v;
 			}
-			else if (preg_match('~^(?:mill|mio)\.$~i', $v)) {
-				// Workaround: Use millioni instead
-				$ts[$k] = 'millioni';
+			else if (preg_match('~^(?:mill|mio)\.+$~i', $v)) {
+				// Workaround: Use millionit instead
+				$ts[$k] = 'millionit';
+				$replaced[] = $v;
+			}
+
+			// Handle mia.
+			if (preg_match('~^milliardit$~i', $v)) {
+				$replaced[] = $v;
+			}
+			else if (preg_match('~^mia\.+$~i', $v)) {
+				// Workaround: Use milliardit instead
+				$ts[$k] = 'milliardit';
 				$replaced[] = $v;
 			}
 		}
@@ -80,7 +90,7 @@ if (!file_exists("$basename.dur")) {
 				unset($ts[$k]);
 				continue;
 			}
-			if (preg_match('~^(?:k-r(?:\.?$|-[ilmnpqtu]))|(?:millioni$)~i', $m[2])) {
+			if (preg_match('~^(?:k-r(?:\.+?$|-[ilmnpqtu]))|(?:millionit|milliardit$)~i', $m[2])) {
 				$m[2] = array_shift($replaced);
 				$ts[$k] = $m[1].' '.$m[2];
 			}
